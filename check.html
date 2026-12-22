@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAMES · Проверка на входе</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+  body { margin:0; font-family:'Unbounded',sans-serif; color:#f2ecd9; background:#0a0a0a;
+         background-image:radial-gradient(circle at 50% 0%, #1c1508 0%, #0a0a0a 60%); }
+  .wrap { max-width:480px; margin:0 auto; padding:28px 20px; }
+  .logo { width:110px; display:block; margin:0 auto 14px; }
+  h1 { text-align:center; font-size:18px; letter-spacing:.15em; color:#E9D9A5;
+       text-transform:uppercase; margin:0 0 4px; }
+  .card { border:1px solid #2c2517; border-radius:18px; padding:24px;
+          margin-top:20px; background:#111009; text-align:center; }
+  .ok   { border-color:#3f7d4d; }
+  .bad  { border-color:#8a2f2f; }
+  .warn { border-color:#8a6d2f; }
+  .status { font-size:20px; font-weight:700; letter-spacing:.05em; }
+  .ok  .status { color:#7ee2a0; }
+  .bad .status { color:#ff8484; }
+  .warn .status { color:#f0d17c; }
+  .row { color:#9c9174; font-size:13px; margin-top:10px; }
+  .row b { color:#f2ecd9; font-size:15px; }
+  .btn { display:block; width:100%; padding:14px; margin-top:18px; border:0;
+         border-radius:12px; background:linear-gradient(180deg,#f0e2b0,#c9b26e);
+         color:#171204; font-family:inherit; font-weight:700; cursor:pointer; }
+  input { width:100%; padding:14px; border-radius:12px; border:1px solid #3a3220;
+          background:#0c0b07; color:#f2ecd9; font-family:inherit; text-align:center;
+          letter-spacing:.15em; font-size:16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <img class="logo" src="logo.jpg" alt="FAMES">
+  <h1>Проверка на входе</h1>
+
+  <div id="manual">
+    <div class="card">
+      <input id="code-input" placeholder="FAMES-XXXXXX">
+      <button class="btn" onclick="lookup(document.getElementById('code-input').value.trim())">Проверить</button>
+    </div>
+  </div>
+
+  <div id="result"></div>
+</div>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyCHbvyILtuN7IvvBqTi1RXUklusT5pr8ww",
+    authDomain: "fames-f3b69.firebaseapp.com",
+    projectId: "fames-f3b69",
+    storageBucket: "fames-f3b69.firebasestorage.app",
+    messagingSenderId: "730089724668",
+    appId: "1:730089724668:web:184df3159ea565013f9579"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+
+  const params = new URLSearchParams(location.search);
+  const code = params.get('c');
+  if (code) lookup(code);
+
+  async function lookup(c) {
+    const box = document.getElementById('result');
+    document.getElementById('manual').style.display = 'none';
+    if (!c) { box.innerHTML = '<div class="card bad"><div class="status">Код не передан</div></div>'; return; }
+
+    const doc = await db.collection('guests').doc(c).get();
+    if (!doc.exists) {
+      box.innerHTML = '<div class="card bad"><div class="status">✕ БИЛЕТ НЕ НАЙДЕН</div>' +
+        '<div class="row">Код: <b>' + c + '</b></div>' +
+        '<div class="row">Пропускать гостя нельзя</div></div>';
+      return;
+    }
+    const g = doc.data();
+    const entries = g.entries || 0;
+    const cls = entries > 0 ? 'warn' : 'ok';
+    const status = entries > 0 ? '! УЖЕ ПРОХОДИЛ' : '✓ ДОСТУП РАЗРЕШЕН';
+    const btn = entries > 0 ? '' :
+      '<button class="btn" onclick="markEntry(\'' + c + '\')">Отметить проход</button>';
+    box.innerHTML =
+      '<div class="card ' + cls + '">' +
+      '<div class="status">' + status + '</div>' +
+      '<div class="row">Гость: <b>' + g.fio + '</b></div>' +
+      '<div class="row">Дата рождения: <b>' + g.dob + '</b></div>' +
+      '<div class="row">Код: <b>' + c + '</b></div>' +
+      btn + '</div>' +
+      '<div class="card"><button class="btn" onclick="location.reload()">Сканировать следующего</button></div>';
+  }
+
+  async function markEntry(c) {
+    await db.collection('guests').doc(c).update({
+      entries: firebase.firestore.FieldValue.increment(1),
+      lastEntry: new Date().toISOString()
+    });
+    lookup(c);
+  }
+</script>
+</body>
+</html>
