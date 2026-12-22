@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAMES · Регистрация</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --gold:#E9D9A5; --bg:#0a0a0a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:'Unbounded',sans-serif; color:#f2ecd9; background:#0a0a0a;
+         background-image:radial-gradient(circle at 50% 0%, #1c1508 0%, #0a0a0a 60%); }
+  .wrap { max-width:480px; margin:0 auto; padding:28px 20px 40px; }
+  .logo { width:150px; display:block; margin:0 auto 14px;
+          filter:drop-shadow(0 0 18px rgba(233,217,165,.25)); }
+  h1 { text-align:center; font-weight:700; font-size:34px; letter-spacing:.08em;
+       color:var(--gold); margin:0 0 6px; text-transform:uppercase; }
+  .sub { text-align:center; color:#8f8871; font-size:12px;
+         letter-spacing:.25em; text-transform:uppercase; }
+  .card { border:1px solid #2c2517; border-radius:18px; padding:22px;
+          margin-top:22px; background:#111009; }
+  label { display:block; font-size:11px; letter-spacing:.18em; text-transform:uppercase;
+          color:#9c9174; margin:14px 0 6px; }
+  input { width:100%; padding:14px; border-radius:12px; border:1px solid #3a3220;
+          background:#0c0b07; color:#f2ecd9; font-family:inherit; font-size:15px; }
+  input:focus { outline:none; border-color:var(--gold); }
+  .btn { display:block; width:100%; padding:16px; margin-top:20px; border:0;
+         border-radius:14px; background:linear-gradient(180deg,#f0e2b0,#c9b26e);
+         color:#171204; font-family:inherit; font-size:15px; font-weight:700;
+         letter-spacing:.1em; text-transform:uppercase; cursor:pointer; }
+  .err { color:#ff6b6b; font-size:13px; margin-top:12px; min-height:18px; text-align:center; }
+  #ticket { display:none; text-align:center; }
+  .qr-box { background:#fff; display:inline-block; padding:14px; border-radius:16px; margin:14px 0; }
+  .code { font-size:20px; color:var(--gold); letter-spacing:.2em; }
+  .hint { color:#8f8871; font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <img class="logo" src="logo.jpg" alt="FAMES">
+  <h1>FAMES</h1>
+  <div class="sub">Мероприятия 18+ · Регистрация</div>
+
+  <div class="card" id="form-card">
+    <label>ФИО</label>
+    <input id="fio" placeholder="Иванов Иван Иванович">
+    <label>Дата рождения</label>
+    <input id="dob" type="date">
+    <button class="btn" onclick="register()">Зарегистрироваться</button>
+    <div class="err" id="err"></div>
+  </div>
+
+  <div class="card" id="ticket">
+    <div class="sub">Ваш персональный код</div>
+    <div class="code" id="code"></div>
+    <div class="qr-box"><div id="qr"></div></div>
+    <div class="hint">Покажите этот QR-код на входе.<br>Сделайте скриншот — он сохранится в галерее.</div>
+  </div>
+</div>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyCHbvyILtuN7IvvBqTi1RXUklusT5pr8ww",
+    authDomain: "fames-f3b69.firebaseapp.com",
+    projectId: "fames-f3b69",
+    storageBucket: "fames-f3b69.firebasestorage.app",
+    messagingSenderId: "730089724668",
+    appId: "1:730089724668:web:184df3159ea565013f9579"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+  const tg = window.Telegram.WebApp;
+  tg.expand();
+
+  const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  function newCode() {
+    let s = 'FAMES-';
+    for (let i = 0; i < 6; i++) s += CHARS[Math.floor(Math.random() * CHARS.length)];
+    return s;
+  }
+
+  async function register() {
+    const fioEl = document.getElementById('fio');
+    const dobEl = document.getElementById('dob');
+    const errEl = document.getElementById('err');
+    errEl.textContent = '';
+
+    const fio = fioEl.value.trim();
+    if (fio.length < 3) { errEl.textContent = 'Введите ФИО'; return; }
+    if (!dobEl.value)   { errEl.textContent = 'Укажите дату рождения'; return; }
+
+    const dob = new Date(dobEl.value);
+    const today = new Date();
+    let age = today.getFullYear() - dob.getFullYear();
+    const m = today.getMonth() - dob.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+    if (age < 18) { errEl.textContent = 'Регистрация доступна только с 18 лет'; return; }
+
+    try {
+      const code = newCode();
+      await db.collection('guests').doc(code).set({
+        fio: fio,
+        dob: dobEl.value,
+        createdAt: new Date().toISOString()
+      });
+      document.getElementById('form-card').style.display = 'none';
+      document.getElementById('ticket').style.display = 'block';
+      document.getElementById('code').textContent = code;
+      const base = location.href.split('#').replace('index.html', '');
+      new QRCode(document.getElementById('qr'), {
+        text: base + 'check.html?c=' + code,
+        width: 220, height: 220, colorDark: '#111111', colorLight: '#ffffff'
+      });
+    } catch (e) {
+      errEl.textContent = 'Ошибка соединения, попробуйте ещё раз';
+    }
+  }
+</script>
+</body>
+</html>
