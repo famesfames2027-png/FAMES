@@ -3,49 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FAMES · Проверка на входе</title>
+<title>FAMES · Проверка билета</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;500;700&display=swap" rel="stylesheet">
 <style>
+  :root { --gold:#E9D9A5; --bg:#0a0a0a; }
+  * { box-sizing:border-box; }
   body { margin:0; font-family:'Unbounded',sans-serif; color:#f2ecd9; background:#0a0a0a;
          background-image:radial-gradient(circle at 50% 0%, #1c1508 0%, #0a0a0a 60%); }
-  .wrap { max-width:480px; margin:0 auto; padding:28px 20px; }
-  .logo { width:110px; display:block; margin:0 auto 14px; }
-  h1 { text-align:center; font-size:18px; letter-spacing:.15em; color:#E9D9A5;
-       text-transform:uppercase; margin:0 0 4px; }
-  .card { border:1px solid #2c2517; border-radius:18px; padding:24px;
-          margin-top:20px; background:#111009; text-align:center; }
-  .ok   { border-color:#3f7d4d; }
-  .bad  { border-color:#8a2f2f; }
-  .warn { border-color:#8a6d2f; }
-  .status { font-size:20px; font-weight:700; letter-spacing:.05em; }
-  .ok  .status { color:#7ee2a0; }
-  .bad .status { color:#ff8484; }
-  .warn .status { color:#f0d17c; }
-  .row { color:#9c9174; font-size:13px; margin-top:10px; }
-  .row b { color:#f2ecd9; font-size:15px; }
-  .btn { display:block; width:100%; padding:14px; margin-top:18px; border:0;
-         border-radius:12px; background:linear-gradient(180deg,#f0e2b0,#c9b26e);
-         color:#171204; font-family:inherit; font-weight:700; cursor:pointer; }
-  input { width:100%; padding:14px; border-radius:12px; border:1px solid #3a3220;
-          background:#0c0b07; color:#f2ecd9; font-family:inherit; text-align:center;
-          letter-spacing:.15em; font-size:16px; }
+  .wrap { max-width:480px; margin:0 auto; padding:28px 20px 40px; }
+  .logo { width:150px; display:block; margin:0 auto 14px;
+          filter:drop-shadow(0 0 18px rgba(233,217,165,.25)); }
+  h1 { text-align:center; font-weight:700; font-size:34px; letter-spacing:.08em;
+       color:var(--gold); margin:0 0 6px; text-transform:uppercase; }
+  .sub { text-align:center; color:#8f8871; font-size:12px;
+         letter-spacing:.25em; text-transform:uppercase; }
+  .card { border:1px solid #2c2517; border-radius:18px; padding:22px;
+          margin-top:22px; background:#111009; }
+  .status-ok { color:#4ade80; font-size:18px; font-weight:700;
+               text-align:center; margin-top:16px; letter-spacing:.1em; }
+  .status-err { color:#ef4444; font-size:18px; font-weight:700;
+                text-align:center; margin-top:16px; letter-spacing:.1em; }
+  .code { text-align:center; font-size:20px; color:var(--gold);
+          letter-spacing:.2em; margin:16px 0; }
+  .hint { color:#8f8871; font-size:12px; text-align:center; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <img class="logo" src="logo.jpg" alt="FAMES">
-  <h1>Проверка на входе</h1>
+  <h1>FAMES</h1>
+  <div class="sub">Проверка билета</div>
 
-  <div id="manual">
-    <div class="card">
-      <input id="code-input" placeholder="FAMES-XXXXXX">
-      <button class="btn" onclick="lookup(document.getElementById('code-input').value.trim())">Проверить</button>
+  <div class="card">
+    <div id="loader" style="text-align:center; color:#8f8871;">Проверка билета...</div>
+    <div id="result" style="display:none;">
+      <div class="code" id="code-display"></div>
+      <div id="status"></div>
+      <div class="hint">Статус обновляется в реальном времени.<br>Не обновляйте страницу.</div>
     </div>
   </div>
-
-  <div id="result"></div>
 </div>
 
 <script>
@@ -59,45 +58,46 @@
   };
   firebase.initializeApp(firebaseConfig);
   const db = firebase.firestore();
+  const tg = window.Telegram.WebApp;
+  tg.ready();
+  tg.expand();
 
-  const params = new URLSearchParams(location.search);
+  const params = new URLSearchParams(window.location.search);
   const code = params.get('c');
-  if (code) lookup(code);
+  const codeEl = document.getElementById('code-display');
+  const statusEl = document.getElementById('status');
+  const loaderEl = document.getElementById('loader');
+  const resultEl = document.getElementById('result');
 
-  async function lookup(c) {
-    const box = document.getElementById('result');
-    document.getElementById('manual').style.display = 'none';
-    if (!c) { box.innerHTML = '<div class="card bad"><div class="status">Код не передан</div></div>'; return; }
+  if (!code) {
+    statusEl.textContent = 'Ошибка: нет кода билета';
+    statusEl.className = 'status-err';
+    loaderEl.style.display = 'none';
+    resultEl.style.display = 'block';
+  } else {
+    codeEl.textContent = code;
 
-    const doc = await db.collection('guests').doc(c).get();
-    if (!doc.exists) {
-      box.innerHTML = '<div class="card bad"><div class="status">✕ БИЛЕТ НЕ НАЙДЕН</div>' +
-        '<div class="row">Код: <b>' + c + '</b></div>' +
-        '<div class="row">Пропускать гостя нельзя</div></div>';
-      return;
+    async function checkTicket() {
+      try {
+        const doc = await db.collection('guests').doc(code).get();
+        if (doc.exists) {
+          statusEl.textContent = 'БИЛЕТ ПОДТВЕРЖДЁН';
+          statusEl.className = 'status-ok';
+        } else {
+          statusEl.textContent = 'БИЛЕТ НЕ НАЙДЕН';
+          statusEl.className = 'status-err';
+        }
+        loaderEl.style.display = 'none';
+        resultEl.style.display = 'block';
+      } catch (e) {
+        statusEl.textContent = 'Ошибка сети';
+        statusEl.className = 'status-err';
+        loaderEl.style.display = 'none';
+        resultEl.style.display = 'block';
+      }
     }
-    const g = doc.data();
-    const entries = g.entries || 0;
-    const cls = entries > 0 ? 'warn' : 'ok';
-    const status = entries > 0 ? '! УЖЕ ПРОХОДИЛ' : '✓ ДОСТУП РАЗРЕШЕН';
-    const btn = entries > 0 ? '' :
-      '<button class="btn" onclick="markEntry(\'' + c + '\')">Отметить проход</button>';
-    box.innerHTML =
-      '<div class="card ' + cls + '">' +
-      '<div class="status">' + status + '</div>' +
-      '<div class="row">Гость: <b>' + g.fio + '</b></div>' +
-      '<div class="row">Дата рождения: <b>' + g.dob + '</b></div>' +
-      '<div class="row">Код: <b>' + c + '</b></div>' +
-      btn + '</div>' +
-      '<div class="card"><button class="btn" onclick="location.reload()">Сканировать следующего</button></div>';
-  }
 
-  async function markEntry(c) {
-    await db.collection('guests').doc(c).update({
-      entries: firebase.firestore.FieldValue.increment(1),
-      lastEntry: new Date().toISOString()
-    });
-    lookup(c);
+    checkTicket();
   }
 </script>
 </body>
